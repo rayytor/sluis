@@ -270,6 +270,18 @@ pub fn rank(tried: &mut [Tried]) {
     });
 }
 
+/// The first step of [`run`] on its own: how each of `sites` does without
+/// any bypass, testing from the source ports `raw`. The Thorough Scan uses
+/// it to leave out sites that only need secure DNS.
+pub fn diagnose_all(prober: &dyn Prober, raw: Ports, sites: &[String]) -> Vec<Diagnosis> {
+    let limited = Limited {
+        prober,
+        free: Mutex::new(MAX_PROBES),
+        freed: Condvar::new(),
+    };
+    parallel(sites, |site| diagnose(&limited, raw, site).0)
+}
+
 fn parallel<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
     thread::scope(|scope| {
         let handles: Vec<_> = items.iter().map(|i| scope.spawn(|| f(i))).collect();
@@ -615,6 +627,30 @@ mod tests {
         assert_eq!(d["blockpage-dpi.example"], Diagnosis::SpoofedAndBlocked);
         assert!(report.tried[0].passed);
         assert_eq!(report.tried[0].opened, ["blockpage-dpi.example"]);
+    }
+
+    #[test]
+    fn diagnoses_without_scanning() {
+        let net = net();
+        let sites: Vec<String> = [
+            "discord.com",
+            "spoofed.example",
+            "cut.example",
+            "both.example",
+        ]
+        .map(String::from)
+        .into();
+        assert_eq!(
+            diagnose_all(&net, net.raw(), &sites),
+            [
+                Diagnosis::Blocked,
+                Diagnosis::DnsSpoofed,
+                Diagnosis::DnsSpoofed,
+                Diagnosis::SpoofedAndBlocked
+            ]
+        );
+        // no method was loaded
+        assert_eq!(net.loads.load(Ordering::SeqCst), 0);
     }
 
     #[test]

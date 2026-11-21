@@ -9,5 +9,5 @@ pub mod candidates;
 pub mod engine;
 pub mod probe;
 
-pub use engine::{Diagnosis, Event, Report, Request, Sandbox, Tried, run};
+pub use engine::{Diagnosis, Event, Report, Request, Sandbox, Tried, diagnose_all, run};
 pub use probe::{Curl, Outcome, Ports, Prober, Target};
